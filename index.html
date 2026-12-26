@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Container Allocation</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161d26; --line:#232c37; --txt:#e6edf3; --dim:#7d8b99;
+    --ok:#2f9e63; --warn:#c9a227; --over:#c0392b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+  body{max-width:540px;margin:0 auto;padding:16px 14px 30px;font-size:14px}
+  .hdr{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+  .hdr h1{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin:0;color:var(--dim)}
+  .hdr .date{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .cube{position:relative;border:1px solid var(--line);border-radius:10px;background:var(--panel);
+    padding:12px;margin-bottom:10px;min-height:120px;transition:border-color .12s,background .12s}
+  .cube::before{content:'';position:absolute;left:8px;right:8px;top:-5px;height:5px;
+    border:1px solid var(--line);border-bottom:0;border-radius:4px 4px 0 0;background:#1b2431}
+  .cube.over{border-color:var(--ok);background:#141f1a}
+  .cube.over-cap{border-color:var(--over)}
+  .row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .cno{font-size:15px;font-weight:700;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+  .cno small{display:block;font-size:11px;font-weight:400;color:var(--dim);letter-spacing:.02em;margin-top:3px}
+  .stat{text-align:right;font-size:11px;color:var(--dim);white-space:nowrap}
+  .stat b{display:block;font-size:15px;color:var(--txt);font-variant-numeric:tabular-nums;font-weight:700}
+  .bar{height:5px;background:#0a0f15;border-radius:3px;overflow:hidden;margin:9px 0 10px}
+  .bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .2s}
+  .bar.warn i{background:var(--warn)}
+  .bar.over i{background:var(--over)}
+  .slots{display:flex;flex-wrap:wrap;gap:6px;min-height:42px;align-content:flex-start}
+  .chip{border:1px solid #2b3846;background:#1d2733;border-radius:7px;padding:6px 8px;
+    font-size:12px;line-height:1.3;cursor:grab;touch-action:none;user-select:none;font-variant-numeric:tabular-nums}
+  .chip b{display:block;font-weight:600;font-size:12px}
+  .chip span{color:var(--dim);font-size:11px}
+  .hint{color:#4d5c6b;font-size:11.5px;padding:10px 2px}
+  .lbl{font-size:11px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin:16px 0 8px}
+  .pool{display:flex;flex-wrap:wrap;gap:6px;min-height:56px;border:1px dashed #222c37;border-radius:8px;padding:9px}
+  .ghost{position:fixed;z-index:99;pointer-events:none;opacity:.9;transform:translate(-50%,-50%)}
+  button{width:100%;margin-top:14px;padding:10px;border-radius:8px;border:1px solid var(--line);
+    background:#161d26;color:var(--dim);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+</style>
+</head>
+<body>
+<div class="hdr"><h1>Container Allocation</h1><div class="date">26/12/2026</div></div>
+
+<div class="cube" id="c1" data-cap="1176">
+  <div class="row">
+    <div class="cno">KOCU 457950 9<small>Container 1 · 40′ HQ</small></div>
+    <div class="stat"><b class="ctn">0</b>ctn · <span class="pct">0%</span></div>
+  </div>
+  <div class="bar"><i></i></div>
+  <div class="slots"></div>
+</div>
+
+<div class="cube" id="c2" data-cap="1213">
+  <div class="row">
+    <div class="cno">KOCU 508956 2<small>Container 2 · 40′ HQ</small></div>
+    <div class="stat"><b class="ctn">0</b>ctn · <span class="pct">0%</span></div>
+  </div>
+  <div class="bar"><i></i></div>
+  <div class="slots"></div>
+</div>
+
+<div class="lbl">Unassigned</div>
+<div class="pool" id="pool"></div>
+<button id="reset">Reset to plan</button>
+
+<script>
+const CONTRACTS=[
+ {id:'144',po:'26-144',cl:'CL1085617',name:'MID HARRIMAN',ctn:359,pcs:6589,home:'c1'},
+ {id:'150',po:'26-150',cl:'CL1085917',name:'MIYU',ctn:817,pcs:11487,home:'c1'},
+ {id:'151',po:'26-151',cl:'CL1085947',name:'MONCHI',ctn:315,pcs:4619,home:'c2'},
+ {id:'155',po:'26-155',cl:'CL1086066',name:'HARMY MID',ctn:332,pcs:5105,home:'c2'},
+ {id:'156',po:'26-156',cl:'CL1086067',name:'HARMY LIGHT',ctn:566,pcs:8947,home:'c2'}
+];
+const pool=document.getElementById('pool');
+const cubes=[document.getElementById('c1'),document.getElementById('c2')];
+const n=n=>n.toLocaleString('en-US');
+
+function chip(c){
+  const el=document.createElement('div');
+  el.className='chip'; el.dataset.id=c.id;
+  el.innerHTML=`<b>${c.po} · ${c.name}</b><span>${c.cl} · ${n(c.ctn)} ctn</span>`;
+  return el;
+}
+function refresh(){
+  cubes.forEach(cu=>{
+    const cap=+cu.dataset.cap, slots=cu.querySelector('.slots');
+    let ctn=0;
+    slots.querySelectorAll('.chip').forEach(ch=>{
+      const c=CONTRACTS.find(x=>x.id===ch.dataset.id); if(c) ctn+=c.ctn;
+    });
+    const pct=Math.round(ctn/cap*100);
+    cu.querySelector('.ctn').textContent=n(ctn);
+    cu.querySelector('.pct').textContent=ctn>cap?'OVER':pct+'%';
+    const bar=cu.querySelector('.bar');
+    bar.querySelector('i').style.width=Math.min(100,pct)+'%';
+    bar.classList.toggle('warn',pct>=95&&ctn<=cap);
+    bar.classList.toggle('over',ctn>cap);
+    cu.classList.toggle('over-cap',ctn>cap);
+    if(!slots.querySelector('.chip')){
+      slots.innerHTML='<div class="hint">Empty</div>';
+    }
+  });
+  if(!pool.querySelector('.chip')) pool.innerHTML='<div class="hint">All assigned</div>';
+}
+function resetAll(){
+  pool.innerHTML='';
+  cubes.forEach(cu=>cu.querySelector('.slots').innerHTML='');
+  CONTRACTS.forEach(c=>document.querySelector('#'+c.home+' .slots').appendChild(chip(c)));
+  refresh();
+}
+let drag=null,ghost=null;
+document.addEventListener('pointerdown',e=>{
+  const ch=e.target.closest('.chip'); if(!ch) return;
+  e.preventDefault();
+  drag={id:ch.dataset.id,el:ch};
+  ghost=ch.cloneNode(true); ghost.className='chip ghost';
+  ghost.style.width=ch.offsetWidth+'px';
+  document.body.appendChild(ghost);
+  ghost.style.left=e.clientX+'px'; ghost.style.top=e.clientY+'px';
+  ch.style.opacity=.3;
+});
+document.addEventListener('pointermove',e=>{
+  if(!drag) return;
+  ghost.style.left=e.clientX+'px'; ghost.style.top=e.clientY+'px';
+  cubes.forEach(cu=>{
+    const r=cu.getBoundingClientRect();
+    cu.classList.toggle('over',e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom);
+  });
+});
+document.addEventListener('pointerup',e=>{
+  if(!drag) return;
+  let target='pool';
+  cubes.forEach(cu=>{
+    const r=cu.getBoundingClientRect();
+    if(e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom) target=cu.id;
+    cu.classList.remove('over');
+  });
+  drag.el.style.opacity=1;
+  if(ghost){ghost.remove();ghost=null;}
+  const el=document.querySelector(`.chip[data-id="${drag.id}"]`);
+  const dest = target==='pool'?pool:document.querySelector('#'+target+' .slots');
+  dest.appendChild(el);
+  drag=null; refresh();
+});
+document.getElementById('reset').addEventListener('click',resetAll);
+resetAll();
+</script>
+</body>
+</html>
