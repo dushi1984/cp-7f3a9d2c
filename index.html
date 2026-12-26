@@ -67,7 +67,7 @@
 
 <div class="lbl">Unassigned</div>
 <div class="pool" id="pool"></div>
-<button id="reset">Reset to plan</button>
+<button id="reset">Reset</button>
 
 <script>
 const CONTRACTS=[
@@ -111,7 +111,7 @@ function refresh(){
 function resetAll(){
   pool.innerHTML='';
   cubes.forEach(cu=>cu.querySelector('.slots').innerHTML='');
-  CONTRACTS.forEach(c=>document.querySelector('#'+c.home+' .slots').appendChild(chip(c)));
+  CONTRACTS.forEach(c=>pool.appendChild(chip(c)));
   refresh();
 }
 let drag=null,ghost=null;
